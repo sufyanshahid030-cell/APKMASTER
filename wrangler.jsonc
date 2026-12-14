@@ -1,0 +1,14 @@
+{
+  "$schema": "https://schema.workers.dev/wrangler.json",
+  "name": "apkmaster",
+  "main": "backend/worker.js",
+  "compatibility_date": "2026-12-14",
+  "assets": {
+    "directory": ".",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+  "observability": {
+    "enabled": true
+  }
+}
