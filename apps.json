@@ -1,0 +1,17 @@
+{
+  "apps": [
+    {
+      "id": "sample-tool",
+      "name": "Your first app",
+      "developer": "APKMASTER Team",
+      "category": "Tools",
+      "version": "1.0.0",
+      "size": "Not published",
+      "updated": "Coming soon",
+      "emoji": "🧰",
+      "description": "This is a sample listing. Replace it with an app you own or are authorised to distribute, and add its verified APK download URL.",
+      "permissionsNote": "Explain important Android permissions and why the app needs them.",
+      "downloadUrl": ""
+    }
+  ]
+}
