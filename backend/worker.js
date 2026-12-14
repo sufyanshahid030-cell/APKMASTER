@@ -128,8 +128,53 @@ async function handle(request, env) {
     if (!sameOrigin(request, env)) return json({ error: "Origin rejected" }, 403);
     if (!await sessionValid(request, env)) return json({ error: "Authentication required" }, 401);
     if (url.pathname === "/api/admin/me" && request.method === "GET") return json({ authenticated: true, username: env.ADMIN_USERNAME });
-    // Write routes are intentionally not enabled until upload validation and storage are configured.
-    return json({ error: "This admin action is not enabled yet." }, 501);
+
+    if (url.pathname === "/api/admin/apps" && request.method === "GET") {
+      const { results } = await env.DB.prepare("SELECT * FROM apps ORDER BY updated_at DESC").all();
+      return json({ apps: results || [] });
+    }
+
+    if (url.pathname === "/api/admin/apps" && request.method === "POST") {
+      let body;
+      try {
+        const raw = await request.text();
+        if (raw.length > 20000) return json({ error: "Request too large" }, 413);
+        body = JSON.parse(raw);
+      } catch { return json({ error: "Invalid JSON" }, 400); }
+      const fields = ["name","developer","category","version","description","downloadUrl"];
+      if (fields.some(k => typeof body[k] !== "string" || !body[k].trim() || body[k].length > (k === "description" ? 4000 : 240))) {
+        return json({ error: "Required app fields are missing or too long" }, 400);
+      }
+      if (!/^https:\/\//i.test(body.downloadUrl)) return json({ error: "A valid HTTPS download URL is required" }, 400);
+      const id = crypto.randomUUID();
+      const now = new Date().toISOString();
+      await env.DB.prepare("INSERT INTO apps(id,name,developer,category,version,size,updated,emoji,description,permissions_note,download_url,package_name,sha256,status,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+        .bind(id,body.name.trim(),body.developer.trim(),body.category.trim(),body.version.trim(),String(body.size || ""),String(body.updated || now.slice(0,10)),String(body.emoji || "📱"),body.description.trim(),String(body.permissionsNote || ""),body.downloadUrl.trim(),String(body.packageName || ""),String(body.sha256 || ""),body.status === "draft" ? "draft" : "published",now).run();
+      return json({ ok: true, id }, 201);
+    }
+
+    const appMatch = url.pathname.match(/^\/api\/admin\/apps\/([a-zA-Z0-9_-]+)$/);
+    if (appMatch && request.method === "PATCH") {
+      let body;
+      try { const raw = await request.text(); if (raw.length > 20000) return json({ error: "Request too large" }, 413); body = JSON.parse(raw); }
+      catch { return json({ error: "Invalid JSON" }, 400); }
+      const allowed = ["name","developer","category","version","size","updated","emoji","description","permissionsNote","downloadUrl","packageName","sha256","status"];
+      const current = await env.DB.prepare("SELECT * FROM apps WHERE id=?").bind(appMatch[1]).first();
+      if (!current) return json({ error: "App not found" }, 404);
+      const merged = { ...current, ...body };
+      if (["name","developer","category","version","description"].some(k => typeof merged[k] !== "string" || !merged[k].trim())) return json({ error: "Invalid required fields" }, 400);
+      if (typeof merged.downloadUrl !== "string" || !/^https:\/\//i.test(merged.downloadUrl)) return json({ error: "A valid HTTPS download URL is required" }, 400);
+      const status = ["draft","published","disabled"].includes(merged.status) ? merged.status : "published";
+      const now = new Date().toISOString();
+      await env.DB.prepare("UPDATE apps SET name=?,developer=?,category=?,version=?,size=?,updated=?,emoji=?,description=?,permissions_note=?,download_url=?,package_name=?,sha256=?,status=?,updated_at=? WHERE id=?")
+        .bind(merged.name,merged.developer,merged.category,merged.version,String(merged.size || ""),String(merged.updated || ""),String(merged.emoji || "📱"),merged.description,String(merged.permissionsNote || merged.permissions_note || ""),merged.downloadUrl,String(merged.packageName || merged.package_name || ""),String(merged.sha256 || ""),status,now,appMatch[1]).run();
+      return json({ ok: true });
+    }
+    if (appMatch && request.method === "DELETE") {
+      await env.DB.prepare("DELETE FROM apps WHERE id=?").bind(appMatch[1]).run();
+      return json({ ok: true });
+    }
+    return json({ error: "Not found" }, 404);
   }
 
   return json({ error: "Not found" }, 404);
