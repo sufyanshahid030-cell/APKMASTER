@@ -137,8 +137,6 @@ async function handle(request, env) {
 
 export default {
   async fetch(request, env) {
-    const origin = new URL(request.url).origin;
-    corsHeaders["Access-Control-Allow-Origin"] = env.SITE_ORIGIN === origin ? origin : "";
     try { return await handle(request, env); }
     catch (error) {
       console.error("APKMASTER API error", error);
